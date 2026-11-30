@@ -20,6 +20,10 @@ public struct LeftoverFinder: Sendable {
         appName: String,
         libraryRoot: URL
     ) -> [RemovableItem] {
+        if let bundleID, LibraryLocations.isProtected(bundleID) {
+            return []
+        }
+
         var items: [RemovableItem] = []
 
         if let appURL {

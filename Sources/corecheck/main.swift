@@ -46,6 +46,19 @@ check(BundleMatcher.looksLikeBundleID("com.foo.bar"), "looksLike com.foo.bar")
 check(!BundleMatcher.looksLikeBundleID("Spotify"), "looksLike Spotify == false")
 check(!BundleMatcher.looksLikeBundleID("com.foo"), "looksLike com.foo == false")
 
+// MARK: LibraryLocations
+
+print("LibraryLocations")
+check(LibraryLocations.isProtected("com.apple.Safari"), "protects com.apple.*")
+check(LibraryLocations.isProtected("com.apple"), "protects com.apple")
+check(LibraryLocations.isProtected("group.com.apple.notes"), "protects group.com.apple.*")
+check(LibraryLocations.isProtected("group.com.apple"), "protects group.com.apple")
+check(LibraryLocations.isProtected("9ABC123DEF.com.apple.widget"), "protects team-prefixed Apple id")
+check(LibraryLocations.isProtected("9ABC123DEF.com.apple"), "protects team-prefixed com.apple")
+check(LibraryLocations.isProtected("systemgroup.com.apple.configurationprofiles"), "protects systemgroup.com.apple.*")
+check(!LibraryLocations.isProtected("com.appletree.app"), "does not over-protect com.appletree.app")
+check(!LibraryLocations.isProtected("group.com.spotify.client"), "does not protect third-party group container")
+
 // MARK: LeftoverFinder
 
 print("LeftoverFinder")
@@ -83,9 +96,11 @@ do {
 do {
     let fx = Fixture(); defer { fx.cleanup() }
     fx.make("Caches/com.apple.Safari")
+    fx.make("Application Support/Safari")
+    let fakeApp = fx.root.appendingPathComponent("Safari.app", isDirectory: true)
     let items = LeftoverFinder().find(
-        appURL: nil, bundleID: "com.apple.Safari", appName: "Safari", libraryRoot: fx.root)
-    check(items.isEmpty, "apple bundle never matched")
+        appURL: fakeApp, bundleID: "com.apple.Safari", appName: "Safari", libraryRoot: fx.root)
+    check(items.isEmpty, "apple bundle never matched (including appURL and name match)")
 }
 
 // MARK: CleanupScanner
@@ -93,29 +108,87 @@ do {
 print("CleanupScanner")
 do {
     let fx = Fixture(); defer { fx.cleanup() }
-    fx.make("Application Support/com.dead.app")      // orphan
-    fx.make("Application Support/com.live.app")       // installed
-    fx.make("Application Support/com.apple.thing")    // apple
-    fx.make("Application Support/NotABundleFolder")   // not reverse-DNS
+    fx.make("Application Support/com.dead.app")                       // orphan
+    fx.make("Application Support/com.live.apple")                     // unrelated sibling -> orphan
+    fx.make("Application Support/com.live.app")                       // installed exact
+    fx.make("Application Support/com.live.app.helper")                // installed helper
+    fx.make("Containers/com.live.app.ShareExtension")                 // installed extension
+    fx.make("Containers/group.com.live.app")                          // installed group container
+    fx.make("Containers/group.com.live.app.shared")                   // installed nested group container
+    fx.make("Containers/9ABC123DEF.com.live.app")                     // installed team container
+    fx.make("Application Scripts/9ABC123DEF.com.live.app.helper")     // installed team+helper
+    fx.make("Preferences/com.live.app.helper.plist", dir: false)      // installed helper plist
+    fx.make("Application Support/com.apple.thing")                    // apple
+    fx.make("Containers/group.com.apple.notes")                       // apple group container
+    fx.make("Containers/9ABC123DEF.com.apple.widget")                 // apple team-prefixed container
+    fx.make("Application Support/NotABundleFolder")                   // not reverse-DNS
 
     let groups = CleanupScanner().scan(installedBundleIDs: ["com.live.app"], libraryRoot: fx.root)
     let orphans = groups.first { $0.title == "Orphaned leftovers" }!
     let labels = Set(orphans.items.map(\.label))
-    check(labels == ["Application Support/com.dead.app"], "flags only the orphan")
+    check(
+        labels == ["Application Support/com.dead.app", "Application Support/com.live.apple"],
+        "flags only true orphans, skipping helpers/group/team/apple containers (got \(labels))"
+    )
     check(orphans.items.allSatisfy(\.isSelected), "orphans pre-checked")
 }
 do {
     let fx = Fixture(); defer { fx.cleanup() }
     fx.make("Caches/com.some.tool")
-    fx.make("Logs/SomeApp")
-    fx.make("Logs/DiagnosticReports/crash-1")
+    fx.make("Logs/SomeApp/app.log", dir: false)
+    fx.make("Logs/DiagnosticReports/crash-1.ips", dir: false)
+    fx.make("Logs/DiagnosticReports/com.apple.crash.ips", dir: false)
+    fx.make("Application Support/CrashReporter/tool.plist", dir: false)
     let groups = CleanupScanner().scan(installedBundleIDs: [], libraryRoot: fx.root)
     let caches = groups.first { $0.title == "Caches" }!
     let logs = groups.first { $0.title == "Logs & crash reports" }!
+    let logLabels = Set(logs.items.map(\.label))
     check(!caches.items.isEmpty, "caches found")
     check(!logs.items.isEmpty, "logs found")
+    check(
+        logLabels == [
+            "Logs/SomeApp",
+            "Logs/DiagnosticReports/crash-1.ips",
+            "Application Support/CrashReporter/tool.plist",
+        ],
+        "Logs + Logs/DiagnosticReports has no duplicate/parent overlap (got \(logLabels))"
+    )
+    check(Set(logs.items.map(\.url)).count == logs.items.count, "no duplicate log URLs")
+    let logPaths = logs.items.map { $0.url.standardizedFileURL.path }
+    let hasAncestorOverlap = logPaths.contains { parent in
+        logPaths.contains { child in child != parent && child.hasPrefix(parent + "/") }
+    }
+    check(!hasAncestorOverlap, "no log item is an ancestor of another log item")
     check(caches.items.allSatisfy { !$0.isSelected }, "caches unchecked by default")
     check(logs.items.allSatisfy { !$0.isSelected }, "logs unchecked by default")
+}
+
+// MARK: SizeCalculator
+
+print("SizeCalculator")
+do {
+    let fx = Fixture(); defer { fx.cleanup() }
+    let payload = Data(repeating: 0x41, count: 4096)
+    var urls: [URL] = []
+    for i in 0..<20 {
+        let url = fx.root.appendingPathComponent("file-\(i).bin")
+        FileManager.default.createFile(atPath: url.path, contents: payload)
+        urls.append(url)
+    }
+
+    let calc = SizeCalculator()
+    let emptySizes = await calc.sizes(of: [])
+    check(emptySizes.isEmpty, "sizes(of: []) returns empty map")
+
+    let defaultSizes = await calc.sizes(of: urls)
+    let boundedSizes = await calc.sizes(of: urls, maxConcurrency: 3)
+    let clampedSizes = await calc.sizes(of: urls, maxConcurrency: 0)
+
+    check(defaultSizes.count == urls.count, "default bounded sizes computes all 20 URLs")
+    check(boundedSizes == defaultSizes, "maxConcurrency: 3 matches default sizes")
+    check(clampedSizes == defaultSizes, "maxConcurrency: 0 clamps safely and matches default sizes")
+    check(urls.allSatisfy { (defaultSizes[$0] ?? 0) > 0 && defaultSizes[$0] == calc.size(of: $0) },
+          "all computed sizes are positive and match size(of:)")
 }
 
 print("\n\(checks - failures)/\(checks) checks passed")

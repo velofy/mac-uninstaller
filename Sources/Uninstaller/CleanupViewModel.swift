@@ -12,6 +12,7 @@ final class CleanupViewModel: ObservableObject {
     private let libraryRoot = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent("Library", isDirectory: true)
     private let sizer = SizeCalculator()
+    private var scanGeneration = 0
 
     var selectedItems: [RemovableItem] { groups.flatMap { $0.items.filter(\.isSelected) } }
     var selectedCount: Int { selectedItems.count }
@@ -19,29 +20,40 @@ final class CleanupViewModel: ObservableObject {
     var reclaimableBytes: Int64 { groups.reduce(0) { $0 + $1.totalBytes } }
 
     func scan() async {
+        scanGeneration &+= 1
+        let generation = scanGeneration
         isScanning = true
-        defer { isScanning = false; hasScanned = true }
+        defer {
+            if scanGeneration == generation {
+                isScanning = false
+                hasScanned = true
+            }
+        }
         statusMessage = nil
 
         let root = libraryRoot
         let installed = await Task.detached { AppScanner().installedBundleIDs() }.value
-        var scanned = await Task.detached {
+        guard scanGeneration == generation else { return }
+        let scanned = await Task.detached {
             CleanupScanner().scan(installedBundleIDs: installed, libraryRoot: root)
         }.value
+        guard scanGeneration == generation else { return }
         groups = scanned                        // render immediately
 
-        // Stream sizes in.
+        // Stream sizes in without clobbering checkbox toggles made while sizing.
         let allURLs = scanned.flatMap { $0.items.map(\.url) }
         let sizer = self.sizer
         let sizes = await Task.detached { await sizer.sizes(of: allURLs) }.value
-        for g in scanned.indices {
-            for i in scanned[g].items.indices {
-                scanned[g].items[i].sizeBytes = sizes[scanned[g].items[i].url]
+        guard scanGeneration == generation else { return }
+        for g in groups.indices {
+            for i in groups[g].items.indices {
+                if let bytes = sizes[groups[g].items[i].url] {
+                    groups[g].items[i].sizeBytes = bytes
+                }
             }
             // Largest first within each group.
-            scanned[g].items.sort { ($0.sizeBytes ?? 0) > ($1.sizeBytes ?? 0) }
+            groups[g].items.sort { ($0.sizeBytes ?? 0) > ($1.sizeBytes ?? 0) }
         }
-        groups = scanned
     }
 
     func toggle(_ item: RemovableItem) {
@@ -61,6 +73,8 @@ final class CleanupViewModel: ObservableObject {
     func clean() async {
         let items = selectedItems
         guard !items.isEmpty else { return }
+        scanGeneration &+= 1
+        isScanning = false
         let urls = items.map(\.url)
         let results = await Task.detached { Remover().trash(urls) }.value
         let ok = results.filter(\.succeeded).count

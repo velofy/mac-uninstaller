@@ -38,7 +38,9 @@ public struct CleanupScanner: Sendable {
                 let entry = child.lastPathComponent
                 guard let id = BundleMatcher.canonicalBundleID(from: entry) else { continue }
                 if LibraryLocations.isProtected(id) { continue }
-                if installed.contains(id) { continue }
+                if installed.contains(id) || installed.contains(where: {
+                    BundleMatcher.matches(entryName: entry, bundleID: $0)
+                }) { continue }
                 items.append(RemovableItem(
                     url: child,
                     label: "\(area)/\(entry)",
@@ -73,10 +75,16 @@ public struct CleanupScanner: Sendable {
     // MARK: - Logs
 
     private func logs(libraryRoot: URL) -> [RemovableItem] {
+        let areaPaths = Set(
+            LibraryLocations.logAreas.map {
+                libraryRoot.appendingPathComponent($0, isDirectory: true).standardizedFileURL.path
+            }
+        )
         var items: [RemovableItem] = []
         for area in LibraryLocations.logAreas {
             let dir = libraryRoot.appendingPathComponent(area, isDirectory: true)
             for child in contents(of: dir) {
+                if areaPaths.contains(child.standardizedFileURL.path) { continue }
                 let entry = child.lastPathComponent
                 if LibraryLocations.isProtected(entry) { continue }
                 items.append(RemovableItem(
