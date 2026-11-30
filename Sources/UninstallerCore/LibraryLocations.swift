@@ -59,7 +59,13 @@ public enum LibraryLocations {
 
     public static func isProtected(_ identifier: String) -> Bool {
         if protectedExact.contains(identifier) { return true }
-        for p in protectedPrefixes where identifier.hasPrefix(p) { return true }
+        let lower = identifier.lowercased()
+        for p in protectedPrefixes {
+            let lp = p.lowercased()
+            if lower.hasPrefix(lp) || lower.contains("." + lp) { return true }
+            let trimmed = lp.hasSuffix(".") ? String(lp.dropLast()) : lp
+            if lower.hasSuffix("." + trimmed) { return true }
+        }
         return false
     }
 }

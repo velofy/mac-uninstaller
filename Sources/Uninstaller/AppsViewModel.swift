@@ -16,6 +16,7 @@ final class AppsViewModel: ObservableObject {
     private let libraryRoot = FileManager.default.homeDirectoryForCurrentUser
         .appendingPathComponent("Library", isDirectory: true)
     private let sizer = SizeCalculator()
+    private var inspectGeneration = 0
 
     var filteredApps: [InstalledApp] {
         guard !query.isEmpty else { return apps }
@@ -59,6 +60,14 @@ final class AppsViewModel: ObservableObject {
         let std = url.standardizedFileURL
         let bundleID = AppScanner.bundleID(of: std)
         let name = std.deletingPathExtension().lastPathComponent
+        if std.path.hasPrefix("/System/") || (bundleID.map(LibraryLocations.isProtected) ?? false) {
+            inspectGeneration &+= 1
+            isInspecting = false
+            selected = nil
+            leftovers = []
+            statusMessage = "\(name) is a protected system app and cannot be uninstalled."
+            return
+        }
         let app = InstalledApp(bundleURL: std, name: name, bundleID: bundleID)
         selected = app
         statusMessage = nil
@@ -66,19 +75,30 @@ final class AppsViewModel: ObservableObject {
     }
 
     private func inspect(appURL: URL, bundleID: String?, name: String) async {
+        inspectGeneration &+= 1
+        let generation = inspectGeneration
         isInspecting = true
-        defer { isInspecting = false }
+        defer {
+            if inspectGeneration == generation {
+                isInspecting = false
+            }
+        }
         let root = libraryRoot
-        var items = await Task.detached {
+        let items = await Task.detached {
             LeftoverFinder().find(appURL: appURL, bundleID: bundleID, appName: name, libraryRoot: root)
         }.value
+        guard inspectGeneration == generation, selected?.bundleURL == appURL else { return }
         leftovers = items                       // render immediately, sizes stream in
 
         let urls = items.map(\.url)
         let sizer = self.sizer
         let sizes = await Task.detached { await sizer.sizes(of: urls) }.value
-        for i in items.indices { items[i].sizeBytes = sizes[items[i].url] }
-        leftovers = items
+        guard inspectGeneration == generation, selected?.bundleURL == appURL else { return }
+        for i in leftovers.indices {
+            if let bytes = sizes[leftovers[i].url] {
+                leftovers[i].sizeBytes = bytes
+            }
+        }
     }
 
     // MARK: - Toggles
@@ -97,6 +117,8 @@ final class AppsViewModel: ObservableObject {
     func uninstall() async {
         let items = selectedItems
         guard !items.isEmpty else { return }
+        inspectGeneration &+= 1
+        isInspecting = false
         let urls = items.map(\.url)
         let results = await Task.detached { Remover().trash(urls) }.value
         let ok = results.filter(\.succeeded).count

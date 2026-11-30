@@ -67,7 +67,6 @@ struct ActionBar: View {
             Button(action: action) {
                 Text(title).frame(minWidth: 120)
             }
-            .keyboardShortcut(.defaultAction)
             .buttonStyle(.borderedProminent)
             .tint(.red)
             .disabled(!enabled)

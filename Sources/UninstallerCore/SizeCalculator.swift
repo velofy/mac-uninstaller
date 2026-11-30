@@ -38,15 +38,28 @@ public struct SizeCalculator: Sendable {
         return 0
     }
 
-    /// Compute sizes for many URLs concurrently.
-    public func sizes(of urls: [URL]) async -> [URL: Int64] {
-        await withTaskGroup(of: (URL, Int64).self) { group in
+    /// Compute sizes for many URLs with bounded concurrency.
+    public func sizes(of urls: [URL], maxConcurrency: Int = 8) async -> [URL: Int64] {
+        guard !urls.isEmpty else { return [:] }
+        let limit = max(1, maxConcurrency)
+        return await withTaskGroup(of: (URL, Int64).self) { group in
             let calc = self
-            for url in urls {
-                group.addTask { (url, calc.size(of: url)) }
-            }
+            var iterator = urls.makeIterator()
             var out: [URL: Int64] = [:]
-            for await (url, bytes) in group { out[url] = bytes }
+            out.reserveCapacity(urls.count)
+
+            for _ in 0..<min(limit, urls.count) {
+                if let url = iterator.next() {
+                    group.addTask { (url, calc.size(of: url)) }
+                }
+            }
+
+            while let (url, bytes) = await group.next() {
+                out[url] = bytes
+                if let nextURL = iterator.next() {
+                    group.addTask { (nextURL, calc.size(of: nextURL)) }
+                }
+            }
             return out
         }
     }
