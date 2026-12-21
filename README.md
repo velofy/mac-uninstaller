@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://velofy.co/mac-uninstaller/"><picture>
+  <a href="https://github.com/velofy/mac-uninstaller/tree/main/docs"><picture>
     <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/velofy/mac-uninstaller/main/assets/tile-dark.svg">
     <img alt="Uninstaller" src="https://raw.githubusercontent.com/velofy/mac-uninstaller/main/assets/tile-light.svg" width="360">
   </picture></a>
@@ -13,7 +13,7 @@ Built in SwiftUI. macOS 14 or later; the project states it runs on Apple silicon
 
 [![License: MIT](https://img.shields.io/github/license/velofy/mac-uninstaller)](LICENSE)
 
-**Docs: https://velofy.co/mac-uninstaller/**
+**Docs: https://github.com/velofy/mac-uninstaller/tree/main/docs**
 
 ## Install
 
@@ -30,7 +30,7 @@ Scripts/make-app.sh
 Scripts/make-app.sh --install
 ```
 
-More: [Installation](https://velofy.co/mac-uninstaller/installation/).
+More: [Installation](docs/installation.md).
 
 ## What it does
 
@@ -51,18 +51,18 @@ More: [Installation](https://velofy.co/mac-uninstaller/installation/).
 
 A few protected folders (Safari, Mail, Messages data) need Full Disk Access to scan. It is not required for the common case.
 
-Cleanup can over-report orphans (for example for apps installed outside `/Applications` and `~/Applications`), so review the list before you confirm. Read [Safety and limitations](https://velofy.co/mac-uninstaller/safety-and-limitations/).
+Cleanup can over-report orphans (for example for apps installed outside `/Applications` and `~/Applications`), so review the list before you confirm. Read [Safety and limitations](docs/safety-and-limitations.md).
 
 ## Documentation
 
-- [Overview](https://velofy.co/mac-uninstaller/)
-- [Installation](https://velofy.co/mac-uninstaller/installation/)
-- [First run and permissions](https://velofy.co/mac-uninstaller/first-run/)
-- [Using Uninstaller](https://velofy.co/mac-uninstaller/using-uninstaller/)
-- [How matching works](https://velofy.co/mac-uninstaller/how-matching-works/)
-- [Safety and limitations](https://velofy.co/mac-uninstaller/safety-and-limitations/)
-- [Troubleshooting](https://velofy.co/mac-uninstaller/troubleshooting/)
-- [Development](https://velofy.co/mac-uninstaller/development/)
+- [Overview](docs/README.md)
+- [Installation](docs/installation.md)
+- [First run and permissions](docs/first-run.md)
+- [Using Uninstaller](docs/using-uninstaller.md)
+- [How matching works](docs/how-matching-works.md)
+- [Safety and limitations](docs/safety-and-limitations.md)
+- [Troubleshooting](docs/troubleshooting.md)
+- [Development](docs/development.md)
 
 ## Develop
 
