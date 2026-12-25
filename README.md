@@ -92,3 +92,5 @@ Issues and pull requests are welcome. Run `swift build` and `swift run corecheck
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+Made by [Velofy](https://velofy.co/). Co-founder: [Anish Kr Singh](https://anishfyi.com/).
